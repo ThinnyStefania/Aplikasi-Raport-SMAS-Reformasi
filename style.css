@@ -9,7 +9,7 @@
   --side-2:#0b4a67;
   --user:#262626;
   --bg:#e3e8ec;
-  --card:#ffffff;
+  --card:#fdfdfd;
   --ink:#1c2b33;
   --muted:#5d6f7a;
   --line:#d4dce1;
@@ -36,13 +36,13 @@ h2,h3{margin:0}
 
 /* ---------- Bar atas ---------- */
 .topbar{
-  position:fixed;inset:0 0 auto 0;height:70px;background:var(--top);color:#fff;
+  position:fixed;inset:0 0 auto 0;height:70px;background:var(--top);color:#f0cfcf;
   display:flex;align-items:center;gap:26px;padding:0 20px 0 12px;z-index:30;
   border-bottom:3px solid #064560;
 }
 .brand{display:flex;align-items:center;gap:12px;width:342px;font-weight:700;font-size:17px;letter-spacing:.3px}
 .logo{
-  width:52px;height:52px;border-radius:50%;background:#fff;color:var(--top);
+  width:52px;height:52px;border-radius:50%;background:#fefffd;color:var(--top);
   display:grid;place-items:center;font-size:25px;flex:none;border:3px solid #cfe6f0;
 }
 .school{display:flex;align-items:center;gap:10px;font-size:25px;font-weight:700;white-space:nowrap}

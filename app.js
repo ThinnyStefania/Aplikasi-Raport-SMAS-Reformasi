@@ -1288,7 +1288,7 @@ function raporHTML(sid) {
     <div class="sec">B. Kokurikuler</div>
     <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:150px">Tema / Kegiatan</th><th style="width:80px">Predikat</th><th>Deskripsi</th></tr></thead><tbody>${kokuRows || '<tr><td colspan="4" class="ct">-</td></tr>'}</tbody></table>
     <div class="sec">C. Ekstrakurikuler</div>
-    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Keterangan</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
+    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Deskripsi</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
     <div class="keep"><div class="sec">D. Ketidakhadiran</div>
     <table class="bd" style="width:50%"><tbody>
       <tr><td>Sakit</td><td class="ct" style="width:80px">${a.S} hari</td></tr><tr><td>Izin</td><td class="ct">${a.I} hari</td></tr>
