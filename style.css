@@ -352,3 +352,5 @@ div.cv-lambang{height:46mm;width:1px}
 body.print-all .sheet.cover{background:#fff}
 
 .keep{break-inside:avoid}
+
+.grid textarea::placeholder{color:#8a97a0;font-style:italic}

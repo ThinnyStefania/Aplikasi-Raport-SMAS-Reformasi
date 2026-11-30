@@ -61,7 +61,8 @@ const newSem = () => ({
   absen: {},     // absen[siswaId] = { S, I, A }
   eks: {},       // eks[siswaId][ekskulId] = predikat
   koku: [newKoku()],
-  catatan: {}    // catatan[siswaId] = catatan wali kelas
+  catatan: {},   // catatan[siswaId] = catatan wali kelas
+  eksTxt: {}     // eksTxt[siswaId][ekskulId] = keterangan ekskul yang diketik manual (kosong = otomatis)
 });
 function defaults() {
   return {
@@ -382,6 +383,12 @@ function absCalc(sid) {
 }
 const eksKet = (pred, nama) => !pred ? '' :
   pred === 'Perlu Bimbingan' ? `Ananda perlu bimbingan dalam mengikuti kegiatan ${nama}.` : `Ananda ${pred.toLowerCase()} dalam mengikuti kegiatan ${nama}.`;
+/* Keterangan rapor: OTOMATIS (dibuat dari predikat/skor) atau MANUAL (diketik sendiri; bila terisi, menggantikan otomatis) */
+const eksTxt = (sid, eid) => String((((D().eksTxt || {})[sid] || {})[eid]) || '').trim();
+const eksOtomatis = (sid, e) => eksKet(((D().eks[sid] || {})[e.id]), e.nama);
+const eksFinal = (sid, e) => eksTxt(sid, e.id) || eksOtomatis(sid, e);
+const kokuTxt = (k, sid) => String(((k.ket || {})[sid]) || '').trim();
+const kokuFinal = (k, sid, c) => kokuTxt(k, sid) || ((c || calcKoku(k, sid)).desc || '');
 /* peringkat berdasarkan jumlah nilai akhir seluruh mapel */
 function allAkhir(sid) {
   const v = S.mapel.map(m => berlaku(m, sid) ? calcSiswa(m.id, sid).akhir : null);
@@ -836,7 +843,35 @@ VIEW.ekskul = () => `
     <div class="tw"><table class="grid"><thead><tr><th>No</th><th class="stick">Nama</th>${S.ekskul.map(e => `<th>${esc(e.nama)}</th>`).join('')}</tr></thead>
     <tbody>${S.siswa.map((s, i) => `<tr><td class="c">${i + 1}</td><td class="nm stick">${esc(s.nama)}</td>
       ${S.ekskul.map(e => `<td><select data-c="eksVal" data-s="${s.id}" data-e="${e.id}">${opts(PRED_EKS.map(p => [p, p || '—']), (D().eks[s.id] || {})[e.id] || '')}</select></td>`).join('')}</tr>`).join('')}
-    </tbody></table></div>`)}`;
+    </tbody></table></div>`)}
+  ${eksKetPanel()}`;
+function eksKetPanel() {
+  if (!S.siswa.length) return '';
+  const rows = [];
+  S.siswa.forEach((s, i) => S.ekskul.forEach(e => { if ((D().eks[s.id] || {})[e.id]) rows.push({ s, i, e }); }));
+  return panel(`Keterangan Ekstrakurikuler di Rapor — ${SEM[S.profil.sem]}`, 'fa-comment-dots', `
+    <div class="hint info"><b>Otomatis:</b> bila kolom dibiarkan kosong, rapor memakai kalimat otomatis (abu-abu di dalam kolom). <b>Manual:</b> ketik sendiri keterangannya; teks Anda akan dipakai di rapor menggantikan yang otomatis.
+      Tombol <i class="fa-solid fa-wand-magic-sparkles"></i> menyalin teks otomatis ke kolom agar bisa diedit; tombol <i class="fa-solid fa-eraser"></i> mengembalikan ke otomatis.</div>
+    <div class="tw"><table class="grid" id="eksKetTable"><thead><tr><th>No</th><th class="stick">Nama</th><th>Kegiatan</th><th>Predikat</th><th>Keterangan di rapor</th><th>Sumber</th><th></th></tr></thead>
+    <tbody>${rows.map(({ s, i, e }) => `<tr data-s="${s.id}" data-e="${e.id}"><td class="c">${i + 1}</td><td class="nm stick">${esc(s.nama)}</td><td>${esc(e.nama)}</td>
+      <td class="c">${esc(D().eks[s.id][e.id])}</td>
+      <td class="wrap"><textarea style="min-height:48px" data-h="eksTxt" data-s="${s.id}" data-e="${e.id}" placeholder="${esc(eksOtomatis(s.id, e))}">${esc(((D().eksTxt || {})[s.id] || {})[e.id] || '')}</textarea></td>
+      <td class="c"><span class="pill esrc">${eksTxt(s.id, e.id) ? 'Manual' : 'Otomatis'}</span></td>
+      <td class="c" style="white-space:nowrap"><button class="btn sm ghost icon" title="Salin teks otomatis untuk diedit" data-act="eksAuto" data-s="${s.id}" data-e="${e.id}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+        <button class="btn sm ghost icon" title="Kembalikan ke otomatis" data-act="eksClear" data-s="${s.id}" data-e="${e.id}"><i class="fa-solid fa-eraser"></i></button></td></tr>`).join('')
+      || '<tr><td colspan="7" class="empty">Belum ada siswa yang diberi predikat ekstrakurikuler.</td></tr>'}</tbody></table></div>`,
+    `<button class="btn ghost sm" data-act="eksClearAll"><i class="fa-solid fa-eraser"></i>Semua ke otomatis</button>`);
+}
+const eksRow = (sid, eid) => $(`#eksKetTable tr[data-s="${sid}"][data-e="${eid}"]`);
+function eksSet(sid, eid, v) {
+  const t = ((D().eksTxt ||= {})[sid] ||= {}); v.trim() ? t[eid] = v : delete t[eid];
+  const tr = eksRow(sid, eid); if (tr) tr.querySelector('.esrc').textContent = v.trim() ? 'Manual' : 'Otomatis';
+  save();
+}
+H.eksTxt = el => eksSet(el.dataset.s, el.dataset.e, el.value);
+A.eksAuto = b => { const e = S.ekskul.find(x => x.id === b.dataset.e); const v = eksOtomatis(b.dataset.s, e); const ta = eksRow(b.dataset.s, b.dataset.e).querySelector('textarea'); ta.value = v; eksSet(b.dataset.s, b.dataset.e, v); ta.focus(); };
+A.eksClear = b => { eksRow(b.dataset.s, b.dataset.e).querySelector('textarea').value = ''; eksSet(b.dataset.s, b.dataset.e, ''); };
+A.eksClearAll = () => { if (!confirm('Hapus semua keterangan ekstrakurikuler yang diketik manual (semester ini) dan kembali ke otomatis?')) return; D().eksTxt = {}; save(); render(); };
 H.eksNama = el => { S.ekskul[+el.dataset.i].nama = el.value; save(); };
 A.addEks = () => { S.ekskul.push({ id: uid(), nama: 'Ekstrakurikuler ' + (S.ekskul.length + 1) }); save(); render(); };
 A.delEks = b => {
@@ -982,21 +1017,38 @@ VIEW['koku-nilai'] = () => {
   const cols = []; k.dims.forEach((d, di) => [0, 1, 2].forEach(x => { if ((d.aspek[x] || '').trim()) cols.push({ di, x, t: d.aspek[x] }); }));
   return kokuBar() + panel(`Skor Profil Lulusan — ${esc(k.tema)}`, 'fa-user-graduate', !cols.length ?
     need(false, 'Belum ada aspek yang diisi.', ['koku-tema', 'Isi aspek']) : `
-    <div class="hint info">Isi skor <b>1–4</b> (4 Konsisten · 3 Tampak · 2 Mulai tampak · 1 Belum tampak). Arahkan kursor ke judul kolom untuk membaca aspeknya.</div>
+    <div class="hint info">Isi skor <b>1–4</b> (4 Konsisten · 3 Tampak · 2 Mulai tampak · 1 Belum tampak). Arahkan kursor ke judul kolom untuk membaca aspeknya.<br>
+      <b>Deskripsi di rapor:</b> dibuat <b>otomatis</b> dari skor (tampil abu-abu di dalam kolom). Ingin menulis sendiri? Ketik di kolom itu — teks Anda yang dipakai di rapor. Kosongkan lagi untuk kembali ke otomatis.</div>
     <div class="tw" style="max-height:70vh"><table class="grid" id="kokuTable"><thead><tr><th rowspan="2">No</th><th rowspan="2" class="stick">Nama</th>
       ${k.dims.map((d, di) => { const n = cols.filter(c => c.di === di).length; return n ? `<th colspan="${n}">${esc(d.nama)}</th>` : ''; }).join('')}
-      <th rowspan="2">Rata-rata</th><th rowspan="2">Predikat</th><th rowspan="2">Paling menonjol</th><th rowspan="2">Perlu penguatan</th></tr>
+      <th rowspan="2">Rata-rata</th><th rowspan="2">Predikat</th><th rowspan="2">Paling menonjol</th><th rowspan="2">Perlu penguatan</th><th rowspan="2" style="min-width:300px">Deskripsi di rapor<br><small>(otomatis / ketik sendiri)</small></th></tr>
       <tr class="sub">${cols.map(c => `<th title="${esc(c.t)}">${c.x + 1}</th>`).join('')}</tr></thead>
     <tbody>${S.siswa.map((s, i) => { const sk = k.skor[s.id] || []; return `<tr data-sid="${s.id}"><td class="c">${i + 1}</td><td class="nm stick">${esc(s.nama)}</td>
       ${cols.map(c => `<td class="c"><input type="number" class="n" style="width:50px" min="1" max="4" value="${esc(sk[c.di * 3 + c.x] ?? '')}" data-h="skor" data-s="${s.id}" data-i="${c.di * 3 + c.x}"></td>`).join('')}
-      <td class="c num-strong kavg"></td><td class="c kpred"></td><td class="small khi"></td><td class="small klo"></td></tr>`; }).join('')}</tbody></table></div>`);
+      <td class="c num-strong kavg"></td><td class="c kpred"></td><td class="small khi"></td><td class="small klo"></td>
+      <td class="wrap"><textarea style="min-height:56px" data-h="kokuTxt" data-s="${s.id}" placeholder="">${esc(kokuTxt(k, s.id))}</textarea>
+        <div class="row small" style="margin-top:3px"><span class="pill ksrc">${kokuTxt(k, s.id) ? 'Manual' : 'Otomatis'}</span>
+          <button class="btn sm ghost icon" title="Salin teks otomatis untuk diedit" data-act="kokuAuto" data-s="${s.id}"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+          <button class="btn sm ghost icon" title="Kembalikan ke otomatis" data-act="kokuClear" data-s="${s.id}"><i class="fa-solid fa-eraser"></i></button></div></td></tr>`; }).join('')}</tbody></table></div>`,
+    `<button class="btn ghost sm" data-act="kokuClearAll"><i class="fa-solid fa-eraser"></i>Semua ke otomatis</button>`);
 };
 function refreshKokuRow(sid) {
   const tr = $(`#kokuTable tr[data-sid="${sid}"]`); if (!tr) return; const c = calcKoku(curKoku(), sid);
   tr.querySelector('.kavg').textContent = r0(c.avg); tr.querySelector('.kpred').innerHTML = c.pred ? `<span class="pill">${esc(c.pred)}</span>` : '';
   tr.querySelector('.khi').textContent = c.hi || ''; tr.querySelector('.klo').textContent = c.lo || '';
+  const ta = tr.querySelector('textarea'); if (ta) ta.placeholder = c.desc || '(isi skor dulu untuk deskripsi otomatis)';
+  const sr = tr.querySelector('.ksrc'); if (sr) sr.textContent = kokuTxt(curKoku(), sid) ? 'Manual' : 'Otomatis';
 }
 AFTER['koku-nilai'] = () => { if (curKoku()) S.siswa.forEach(s => refreshKokuRow(s.id)); };
+H.kokuTxt = el => {
+  const k = curKoku(), t = (k.ket ||= {}); el.value.trim() ? t[el.dataset.s] = el.value : delete t[el.dataset.s]; save(); refreshKokuRow(el.dataset.s);
+};
+A.kokuAuto = b => {
+  const k = curKoku(), c = calcKoku(k, b.dataset.s); if (!c.desc) return toast('Isi skor siswa ini dulu.');
+  (k.ket ||= {})[b.dataset.s] = c.desc; const tr = $(`#kokuTable tr[data-sid="${b.dataset.s}"]`); const ta = tr.querySelector('textarea'); ta.value = c.desc; ta.focus(); save(); refreshKokuRow(b.dataset.s);
+};
+A.kokuClear = b => { const k = curKoku(); delete (k.ket ||= {})[b.dataset.s]; $(`#kokuTable tr[data-sid="${b.dataset.s}"] textarea`).value = ''; save(); refreshKokuRow(b.dataset.s); };
+A.kokuClearAll = () => { if (!confirm('Hapus semua deskripsi kokurikuler yang diketik manual pada kegiatan ini dan kembali ke otomatis?')) return; curKoku().ket = {}; save(); render(); };
 H.skor = el => {
   let v = el.value; if (v !== '' && !['1', '2', '3', '4'].includes(v)) { v = ''; el.value = ''; }
   const a = (curKoku().skor[el.dataset.s] ||= Array(24).fill('')); a[+el.dataset.i] = v; save(); refreshKokuRow(el.dataset.s);
@@ -1220,9 +1272,9 @@ function raporHTML(sid) {
   const isPil = m => m.kat === 'pilihan' || (m.kat !== 'mulok' && m.pem && m.pem !== 'semua');   // mapel pilihan: kategori "Mapel pilihan" (diikuti semua siswa) atau khusus kelompok IPA/IPS
   const umum = MS.filter(m => m.kat !== 'mulok' && !isPil(m)), pilih = MS.filter(isPil), mulok = MS.filter(m => m.kat === 'mulok');
   const kokuRows = d.koku.map((k, i) => { const c = calcKoku(k, sid);
-    return `<tr><td class="ct">${i + 1}</td><td>${esc(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td>${esc(c.desc || '')}</td></tr>`; }).join('');
+    return `<tr><td class="ct">${i + 1}</td><td>${esc(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td>${esc(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
   const eksRows = S.ekskul.filter(e => (d.eks[sid] || {})[e.id]).map((e, i) =>
-    `<tr><td class="ct">${i + 1}</td><td>${esc(e.nama)}</td><td>${esc(eksKet(d.eks[sid][e.id], e.nama))}</td></tr>`).join('');
+    `<tr><td class="ct">${i + 1}</td><td>${esc(e.nama)}</td><td>${esc(eksFinal(sid, e))}</td></tr>`).join('');
   return `<div class="sheet">
     ${kopHTML()}
     <h1>LAPORAN HASIL BELAJAR (RAPOR)</h1>
