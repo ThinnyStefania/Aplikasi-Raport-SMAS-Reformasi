@@ -40,6 +40,7 @@ const MAPEL_DEFAULT = [
   ['Seni Rupa', 'umum'], ['Seni Musik', 'umum'], ['Bahasa Inggris', 'umum'], ['Informatika', 'umum'],
   ['Muatan Lokal 1', 'mulok'], ['Muatan Lokal 2', 'mulok'], ['Muatan Lokal 3', 'mulok']
 ];
+const KATA_ASING_DEFAULT = 'Knowing, Understanding, Doing, Email, Online, Offline, Project, Project Based Learning, Problem Based Learning, Mind Map, Role Play, Presentation, Feedback, Podcast, Software, Hardware, Browser, Website, Spreadsheet, Coding, Quiz, Workshop, Fieldwork, Brainstorming, Storytelling';
 const PRED_EKS = ['', 'Sangat Baik', 'Baik', 'Cukup', 'Perlu Bimbingan'];
 
 const newModels = () => MODEL_DEFAULT.map(n => ({ nama: n, ind: '', desk: { SB: '', B: '', C: '', K: '' } }));
@@ -71,7 +72,7 @@ function defaults() {
       sekolah: 'SMA SWASTA REFORMASI PLUS', npsn: '50306573', nss: '321240202001 P', alamat: 'Jln. Timor Raya Km. 14,5 Noelbaki', kodePos: '85361', telp: '082340757072', desa: 'Noelbaki', kecamatan: 'Kupang Tengah', kabupaten: 'Kab. Kupang', provinsi: 'NTT',
       website: 'http://sekolahreformasiplus.weebly.com', email: 'smas.reformasi.plus@gmail.com', kepsek: '', nipKepsek: '',
       guru: '', nipGuru: '', jenjang: 'SMA', kelas: 'X (Sepuluh)', fase: 'E', tahun: '2025/2026', sem: '1',
-      tempatRapor: '', tglRapor: '', tglAjaran: '', lambang: '', foto: '', yayasan: 'YAYASAN PENDIDIKAN REFORMASI NOELBAKI (YPRN)', logo: ''
+      tempatRapor: '', tglRapor: '', tglAjaran: '', kataAsing: KATA_ASING_DEFAULT, lambang: '', foto: '', yayasan: 'YAYASAN PENDIDIKAN REFORMASI NOELBAKI (YPRN)', logo: ''
     },
     siswa: [],     // { id, nama, nisn, nis, jk }
     mapel: MAPEL_DEFAULT.map(([nama, kat]) => ({ id: uid(), nama, kat, pem: 'semua', guru: { nama: '' } })),
@@ -97,7 +98,7 @@ const KEYK = k => 'erapor_v2_k_' + k;
 const KELAS_LIST = [['X', 'X (Sepuluh)', 'E'], ['XI', 'XI (Sebelas)', 'F'], ['XII', 'XII (Dua Belas)', 'F']];
 const kelasKey = t => { const m = String(t || '').trim().toUpperCase().match(/^(XII|XI|X)\b/); return m ? m[1] : 'X'; };
 const SHARED = ['yayasan', 'sekolah', 'npsn', 'nss', 'alamat', 'kodePos', 'telp', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'website', 'email', 'kepsek', 'nipKepsek',
-  'jenjang', 'tahun', 'sem', 'tempatRapor', 'tglRapor', 'tglAjaran', 'foto', 'logo', 'lambang'];
+  'jenjang', 'tahun', 'sem', 'tempatRapor', 'tglRapor', 'tglAjaran', 'kataAsing', 'foto', 'logo', 'lambang'];
 function normalizeState(sv) {
   const d = defaults(), st = Object.assign(d, sv); st.profil = Object.assign({}, d.profil, sv.profil || {});
   ['yayasan', 'sekolah', 'alamat', 'kecamatan', 'kabupaten', 'provinsi', 'email', 'npsn', 'nss', 'kodePos', 'telp', 'desa', 'website'].forEach(k => { if (!st.profil[k]) st.profil[k] = defaults().profil[k]; });
@@ -1245,6 +1246,15 @@ A.printCover = () => printNodes(paketSampulHTML(UI.sid));
 A.printCoverAll = () => printNodes(S.siswa.map(s => paketSampulHTML(s.id)).join(''));
 
 /* ---- Rapor ---- */
+/* Tulisan bahasa asing dimiringkan di rapor:
+   (1) kata/frasa pada daftar di Pengaturan otomatis miring; (2) teks yang diketik sendiri boleh ditandai *seperti ini* agar miring. */
+let _fxKey = '', _fxRe = null;
+function fx(s) {
+  let t = esc(s ?? '').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
+  const list = String(S.profil.kataAsing || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean), key = list.join('|');
+  if (key !== _fxKey) { _fxKey = key; _fxRe = list.length ? new RegExp('(?<![A-Za-z0-9])(' + list.slice().sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![A-Za-z0-9])', 'gi') : null; }
+  return _fxRe ? t.split(/(<em>.*?<\/em>)/).map((p, i) => i % 2 ? p : p.replace(_fxRe, '<em>$1</em>')).join('') : t;
+}
 /* Kop surat: logo di kiri, teks di tengah, garis di bawah */
 function kopHTML() {
   const p = S.profil;
@@ -1256,7 +1266,7 @@ function kopHTML() {
   return `<div class="kop"><img class="kop-logo" src="${logoSrc()}" alt="Logo"><div class="kop-t">
     ${p.yayasan ? `<div class="y">${esc(p.yayasan)}</div>` : ''}<div class="s">${esc(p.sekolah || 'NAMA SEKOLAH')}</div>
     <div class="a">${esc(alamat)}</div>
-    <div class="a">${p.email ? 'Email : ' + esc(p.email) : ''}</div></div></div>`;
+    <div class="a">${p.email ? '<em>Email</em> : ' + esc(p.email) : ''}</div></div></div>`;
 }
 function raporHTML(sid) {
   const p = S.profil, s = siswaOf(sid), d = D(), a = absCalc(sid);
@@ -1265,16 +1275,16 @@ function raporHTML(sid) {
   let n = 0;
   const mrow = m => {
     const c = calcSiswa(m.id, sid); n++;
-    return `<tr><td class="ct">${n}</td><td>${esc(m.nama)}</td><td class="ct"><b>${r0(c.akhir)}</b></td>
-      <td>${c.descHi ? `<p>${esc(c.descHi)}</p>` : ''}${c.descLo ? `<p>${esc(c.descLo)}</p>` : ''}</td></tr>`;
+    return `<tr><td class="ct">${n}</td><td>${fx(m.nama)}</td><td class="ct"><b>${r0(c.akhir)}</b></td>
+      <td>${c.descHi ? `<p>${fx(c.descHi)}</p>` : ''}${c.descLo ? `<p>${fx(c.descLo)}</p>` : ''}</td></tr>`;
   };
   const MS = mapelSiswa(sid);                    // hanya mapel yang diikuti siswa (sesuai peminatan)
   const isPil = m => m.kat === 'pilihan' || (m.kat !== 'mulok' && m.pem && m.pem !== 'semua');   // mapel pilihan: kategori "Mapel pilihan" (diikuti semua siswa) atau khusus kelompok IPA/IPS
   const umum = MS.filter(m => m.kat !== 'mulok' && !isPil(m)), pilih = MS.filter(isPil), mulok = MS.filter(m => m.kat === 'mulok');
   const kokuRows = d.koku.map((k, i) => { const c = calcKoku(k, sid);
-    return `<tr><td class="ct">${i + 1}</td><td>${esc(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td>${esc(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
+    return `<tr><td class="ct">${i + 1}</td><td>${fx(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td>${fx(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
   const eksRows = S.ekskul.filter(e => (d.eks[sid] || {})[e.id]).map((e, i) =>
-    `<tr><td class="ct">${i + 1}</td><td>${esc(e.nama)}</td><td>${esc(eksFinal(sid, e))}</td></tr>`).join('');
+    `<tr><td class="ct">${i + 1}</td><td>${fx(e.nama)}</td><td>${fx(eksFinal(sid, e))}</td></tr>`).join('');
   return `<div class="sheet">
     ${kopHTML()}
     <h1>LAPORAN HASIL BELAJAR (RAPOR)</h1>
@@ -1288,13 +1298,13 @@ function raporHTML(sid) {
     <div class="sec">B. Kokurikuler</div>
     <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:150px">Tema / Kegiatan</th><th style="width:80px">Predikat</th><th>Deskripsi</th></tr></thead><tbody>${kokuRows || '<tr><td colspan="4" class="ct">-</td></tr>'}</tbody></table>
     <div class="sec">C. Ekstrakurikuler</div>
-    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Deskripsi</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
+    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Keterangan</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
     <div class="keep"><div class="sec">D. Ketidakhadiran</div>
     <table class="bd" style="width:50%"><tbody>
       <tr><td>Sakit</td><td class="ct" style="width:80px">${a.S} hari</td></tr><tr><td>Izin</td><td class="ct">${a.I} hari</td></tr>
       <tr><td>Tanpa keterangan</td><td class="ct">${a.A} hari</td></tr></tbody></table>
     <div class="sec">E. Catatan Wali Kelas</div>
-    <table class="bd"><tbody><tr><td style="height:46px">${esc(d.catatan[sid] || '')}</td></tr></tbody></table>
+    <table class="bd"><tbody><tr><td style="height:46px">${fx(d.catatan[sid] || '')}</td></tr></tbody></table>
     <div class="sign">
       <div>Mengetahui,<br>Orang Tua/Wali<div class="sp"></div>(............................)</div>
       <div>Mengetahui,<br>Kepala Sekolah<div class="sp"></div><u>${esc(p.kepsek)}</u><br>${p.nipKepsek ? 'NIP. ' + esc(p.nipKepsek) : ''}</div>
@@ -1311,21 +1321,21 @@ function tpRaporHTML(sid, onlyMid, lampiran) {
     const md = MD(m.id);
     const rows = md.tp.map(tp => ({ tp, c: tpCalc(md, tp, sid) })).filter(x => x.c);
     if (!rows.length) return '';
-    return `<div class="sec">${esc(m.nama)}${m.pem && m.pem !== 'semua' ? ' (Pilihan ' + m.pem + ')' : (m.kat === 'pilihan' ? ' (Pilihan)' : '')}</div>
+    return `<div class="sec">${fx(m.nama)}${m.pem && m.pem !== 'semua' ? ' (Pilihan ' + m.pem + ')' : (m.kat === 'pilihan' ? ' (Pilihan)' : '')}</div>
     <table class="bd tpr"><thead><tr><th style="width:44px">TP</th><th>Tujuan Pembelajaran</th>${KUDIC.map(k => `<th style="width:40px" title="${k}">${k[0]}</th>`).join('')}<th style="width:46px">Nilai TP</th><th>Kemampuan siswa</th></tr></thead><tbody>
-    ${rows.map(({ tp, c }) => `<tr><td class="ct">${esc(tp.kode || '')}</td><td>${esc(stripDot(tp.deskripsi))}</td>
+    ${rows.map(({ tp, c }) => `<tr><td class="ct">${esc(tp.kode || '')}</td><td>${fx(stripDot(tp.deskripsi))}</td>
       ${c.vals.map(v => `<td class="ct">${v == null ? '–' : r0(v) + '<br>' + bdg(v)}</td>`).join('')}
-      <td class="ct"><b>${r0(c.avg)}</b><br>${bdg(c.avg)}</td><td><p>${esc(c.T)}</p>${c.U ? `<p>${esc(c.U)}</p>` : ''}</td></tr>`).join('')}</tbody></table>`;
+      <td class="ct"><b>${r0(c.avg)}</b><br>${bdg(c.avg)}</td><td><p>${fx(c.T)}</p>${c.U ? `<p>${fx(c.U)}</p>` : ''}</td></tr>`).join('')}</tbody></table>`;
   }).join('');
   const legend = KODE.slice().reverse().map(k => `<b>${k}</b> = ${esc(S.rubrik[KODE.indexOf(k)].predikat)} (${rangeOf(k)})`).join(' &nbsp;·&nbsp; ');
   return `<div class="sheet${lampiran ? ' lamp' : ''}">
     ${kopHTML()}
     <h1>${lampiran ? 'LAMPIRAN — ' : ''}RAPOR KEMAMPUAN PESERTA DIDIK PER TUJUAN PEMBELAJARAN</h1>
-    <div class="cv-sub" style="text-align:center;font-size:10pt;margin-bottom:6px">Alur KUDIC: Knowing → Understanding → Doing → Inovasi</div>
+    <div class="cv-sub" style="text-align:center;font-size:10pt;margin-bottom:6px">Alur KUDIC: <em>Knowing</em> → <em>Understanding</em> → <em>Doing</em> → Inovasi</div>
     <table class="idt" style="margin:8px 0"><tr><td style="width:55%"><table><tr><td style="width:130px">Nama</td><td style="width:10px">:</td><td>${esc(s.nama)}</td></tr><tr><td>NISN / NIS</td><td>:</td><td>${esc([s.nisn, s.nis].filter(Boolean).join(' / '))}</td></tr></table></td>
       <td><table><tr><td style="width:110px">Kelas / Fase</td><td style="width:10px">:</td><td>${esc(p.kelas)} / ${esc(p.fase)}</td></tr>${s.pem ? `<tr><td>Mapel Pilihan</td><td>:</td><td>${s.pem}</td></tr>` : ''}<tr><td>Semester</td><td>:</td><td>${SEM[p.sem]} — ${esc(p.tahun)}</td></tr></table></td></tr></table>
     ${blocks || '<p class="ct">Belum ada nilai TP untuk siswa ini.</p>'}
-    <div class="keep"><p style="font-size:9pt;margin-top:8px"><b>K</b> = Knowing, <b>U</b> = Understanding, <b>D</b> = Doing, <b>I</b> = Inovasi. Predikat: ${legend}</p>
+    <div class="keep"><p style="font-size:9pt;margin-top:8px"><b>K</b> = <em>Knowing</em>, <b>U</b> = <em>Understanding</em>, <b>D</b> = <em>Doing</em>, <b>I</b> = Inovasi. Predikat: ${legend}</p>
     <div class="sign"><div></div><div></div><div>${esc(p.tempatRapor)}${p.tempatRapor && p.tglRapor ? ', ' : ''}${esc(tglID(p.tglRapor))}<br>Wali Kelas<div class="sp"></div><u>${esc(p.guru)}</u><br>${p.nipGuru ? 'NIP. ' + esc(p.nipGuru) : ''}</div></div></div></div>`;
 }
 VIEW['rapor-tp'] = () => {
@@ -1521,6 +1531,10 @@ VIEW.pengaturan = () => `
     ${field('Kelas', 'profil.kelas')}${field('Fase', 'profil.fase')}${field('Tahun Pelajaran', 'profil.tahun')}
     <div><label class="f">Semester aktif</label><select data-bind="profil.sem" data-c="semSet">${opts([['1', SEM['1']], ['2', SEM['2']]], S.profil.sem)}</select></div>
     ${field('Tempat Rapor', 'profil.tempatRapor')}${field('Tanggal Rapor', 'profil.tglRapor', 'date')}${field('Tanggal Tahun Ajaran', 'profil.tglAjaran')}</div>`)}
+  ${panel('Tulisan Bahasa Asing di Rapor (dimiringkan)', 'fa-italic', `
+    <div class="hint info">Kata atau frasa bahasa asing pada daftar ini otomatis <i>dimiringkan</i> di tampilan dan cetakan rapor (capaian kompetensi, kokurikuler, ekstrakurikuler, catatan wali kelas, dan rapor per TP). Pisahkan dengan koma.<br>
+      Untuk teks yang Anda ketik sendiri, kata asing apa pun juga bisa dimiringkan dengan mengapitnya tanda bintang, contoh: <code>*role play*</code> menjadi <i>role play</i>.</div>
+    <textarea data-bind="profil.kataAsing" style="min-height:90px">${esc(S.profil.kataAsing)}</textarea>`)}
   ${panel('Impor & Backup Data', 'fa-database', `
     <div class="hint info">Data tersimpan otomatis di browser ini. Buat backup berkala, terutama sebelum membersihkan data browser atau berpindah komputer.
       Impor file leger Excel dilakukan <b>per mata pelajaran</b> di menu <a href="#/mapel">Mata Pelajaran</a> (tombol “Impor leger”).</div>
