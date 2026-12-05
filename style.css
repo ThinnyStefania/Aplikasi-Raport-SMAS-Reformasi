@@ -9,7 +9,7 @@
   --side-2:#0b4a67;
   --user:#262626;
   --bg:#e3e8ec;
-  --card:#ffffff;
+  --card:#f7f5f5;
   --ink:#1c2b33;
   --muted:#5d6f7a;
   --line:#d4dce1;
@@ -36,7 +36,7 @@ h2,h3{margin:0}
 
 /* ---------- Bar atas ---------- */
 .topbar{
-  position:fixed;inset:0 0 auto 0;height:70px;background:var(--top);color:#fff;
+  position:fixed;inset:0 0 auto 0;height:70px;background:var(--top);color:#fbf6f6;
   display:flex;align-items:center;gap:26px;padding:0 20px 0 12px;z-index:30;
   border-bottom:3px solid #064560;
 }
@@ -50,12 +50,12 @@ h2,h3{margin:0}
 .period{display:flex;gap:26px;align-items:center;font-weight:700;font-size:21px;margin-left:30px;white-space:nowrap}
 .period span{font-weight:700}
 .spacer{flex:1}
-#semPick{
-  background:transparent;color:#fff;border:0;font:inherit;font-weight:700;font-size:21px;width:auto;padding:0 4px;cursor:pointer;
-  border-bottom:2px dashed rgba(255,255,255,.45);border-radius:0;
+#kelasPick,#semPick{
+  background:transparent;color:#fcf8f8;border:0;font:inherit;font-weight:700;font-size:21px;width:auto;padding:0 4px;cursor:pointer;
+  border-bottom:2px dashed rgba(250, 248, 248, 0.45);border-radius:0;
 }
-#semPick option{color:#111;font-size:16px}
-.mapelbar{background:#fff;border-radius:6px;box-shadow:var(--shadow);padding:10px 14px;margin-bottom:14px}
+#kelasPick,#semPick option{color:#111;font-size:16px}
+.mapelbar{background:#f4f1f1;border-radius:6px;box-shadow:var(--shadow);padding:10px 14px;margin-bottom:14px}
 .grid th.wrapth{white-space:normal;min-width:70px;font-size:12.5px}
 .stat .txt{font-size:22px}
 .savestate{font-size:13px;opacity:.9;display:flex;gap:6px;align-items:center}
