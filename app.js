@@ -1459,6 +1459,43 @@ function cocokkanSiswa(list) {
   });
   return res;
 }
+/* ---- Sheet kehadiran di file leger (REKAP KEHADIRAN PESERTA DIDIK): posisi dicari dari judulnya ---- */
+function legerHadir(wb) {
+  let hasil = null;
+  wb.SheetNames.forEach(sn => {
+    const sh = wb.Sheets[sn]; if (!sh || !sh['!ref']) return;
+    const g = XLSX.utils.sheet_to_json(sh, { header: 1, defval: '', raw: true, range: 'A1:' + XLSX.utils.encode_cell(XLSX.utils.decode_range(sh['!ref']).e) });
+    const t = (r, c) => String((g[r] || [])[c] ?? '').trim();
+    const cari = re => { for (let r = 0; r < Math.min(g.length, 40); r++) for (let c = 0; c < g[r].length; c++) if (re.test(t(r, c))) return { r, c }; return null; };
+    const hBulan = cari(/^bulan$/i), hTgl = cari(/^tanggal\s+pertemuan/i), hNama = cari(/^nama\s+(peserta\s+didik|siswa)/i);
+    if (!hBulan || !hTgl || !hNama) return;
+    // kolom pertemuan: di kanan kolom nama, sampai kolom rekap "S"
+    const kol = []; let bulan = '';
+    const lebar = Math.max(...g.map(x => x.length));
+    for (let c = hNama.c + 1; c < lebar; c++) {
+      if ([hBulan.r, hTgl.r].some(r => /^(s|sakit|jumlah|%.*)$/i.test(t(r, c)))) break;
+      const b = BULAN.find(x => x.toLowerCase() === t(hBulan.r, c).toLowerCase()); if (b) bulan = b;
+      let v = t(hTgl.r, c);                                     // tanggal bisa angka, teks, atau tanggal Excel
+      if (/^\d+(\.\d+)?$/.test(v) && +v > 31) v = String(new Date(Math.round((+v - 25569) * 864e5)).getUTCDate());
+      const d = parseInt(v, 10);
+      if (bulan) kol.push({ c, bulan, tgl: d >= 1 && d <= 31 ? String(d).padStart(2, '0') : '' });
+    }
+    const baris = []; let tanpaTgl = 0;
+    for (let r = Math.max(hNama.r, hTgl.r) + 1; r < g.length; r++) {
+      const nama = t(r, hNama.c); if (!nama || /^\d+$/.test(nama)) continue;
+      const st = {};
+      kol.forEach(k => { const v = t(r, k.c).toUpperCase(); if (v.length !== 1 || !'HSIA'.includes(v)) return; if (k.tgl) st[k.c] = v; else tanpaTgl++; });
+      baris.push({ nama, st });
+    }
+    let tm = '';
+    const lt = cari(/^jumlah\s+tatap\s+muka/i);
+    if (lt) for (let c = lt.c + 1; c <= lt.c + 6; c++) { const m = /^:?\s*(\d+)$/.exec(t(lt.r, c)); if (m) { tm = m[1]; break; } }
+    const pertemuan = kol.filter(k => k.tgl);
+    const isi = baris.reduce((n, b) => n + Object.keys(b.st).length, 0);
+    if (pertemuan.length && (!hasil || isi > hasil.isi)) hasil = { sheet: sn, pertemuan, baris, tm, isi, tanpaTgl };
+  });
+  return hasil;
+}
 function importLeger(wb, assign) {
   const get = (sh, addr) => { const c = wb.Sheets[sh] && wb.Sheets[sh][addr]; return c == null ? '' : c.v; };
   const txt = (sh, addr) => String(get(sh, addr) ?? '').trim();
@@ -1511,6 +1548,27 @@ function importLeger(wb, assign) {
     const sts = get('SUMATIF', 'AH' + r), sas = get('SUMATIF', 'AI' + r);
     md.sumatif[sid] = { lm, sts: sts === '' ? '' : String(sts), sas: sas === '' ? '' : String(sas) };
   });
+  // --- Kehadiran: dicocokkan berdasarkan NAMA (bukan nomor urut)
+  const hd = legerHadir(wb);
+  if (hd) {
+    const peta = {};                                              // nama -> id siswa
+    S.siswa.forEach(s => { peta[normNama(s.nama)] = s.id; });
+    newSiswa.forEach(s => { peta[normNama(s.nama)] = s.id; });
+    legerSiswa(wb).forEach(it => { if (rowSid[it.idx]) peta[normNama(it.nama)] = rowSid[it.idx]; else delete peta[normNama(it.nama)]; });
+    const P = hd.pertemuan.map(k => ({ c: k.c, id: uid(), bulan: k.bulan, tgl: k.tgl }));
+    md.hadir.pertemuan = P.map(({ id, bulan, tgl }) => ({ id, bulan, tgl }));
+    md.hadir.tm = hd.tm;
+    const gagal = [];
+    hd.baris.forEach(b => {
+      const sid = peta[normNama(b.nama)];
+      if (!sid) { if (Object.keys(b.st).length) gagal.push(b.nama); return; }
+      const o = {}; P.forEach(p => { if (b.st[p.c]) o[p.id] = b.st[p.c]; });
+      md.hadir.status[sid] = o;
+    });
+    rep.push(`daftar hadir ${P.length} pertemuan`);
+    if (gagal.length) rep.push(`kehadiran ${gagal.length} nama tidak diimpor (${gagal.join('; ')})`);
+    if (hd.tanpaTgl) rep.push(`${hd.tanpaTgl} tanda hadir di kolom tanpa tanggal dilewati`);
+  } else rep.push('daftar hadir tidak ditemukan di file');
   if (cocok) rep.push(`${cocok} siswa dicocokkan`);
   if (newSiswa.length) rep.push(`${newSiswa.length} siswa baru`);
   if (skipped) rep.push(`${skipped} nama dilewati`);
@@ -1520,6 +1578,8 @@ function jalankanImpor(wb, assign) {
   const { md, newSiswa, rep } = importLeger(wb, assign);
   const nm = mapelOf(UI.importMid).nama;
   if (!confirm(`Ditemukan: ${rep.join(', ') || 'tidak ada data'}.\nGanti data "${nm}" semester ${SEM[S.profil.sem]} dengan isi file ini?`)) return;
+  const lama = D().m[UI.importMid];
+  if (!md.hadir.pertemuan.length && lama && lama.hadir) md.hadir = lama.hadir;   // file tanpa kehadiran: yang lama dipertahankan
   newSiswa.forEach(s => S.siswa.push(s)); D().m[UI.importMid] = md; UI.tp = ''; save(); render(); toast(`Impor ke ${nm} berhasil: ${rep.join(', ')}`);
 }
 function bukaCocok() {
