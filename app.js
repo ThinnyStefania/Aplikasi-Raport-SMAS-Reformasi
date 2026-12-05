@@ -100,7 +100,7 @@ const kelasKey = t => { const m = String(t || '').trim().toUpperCase().match(/^(
 const SHARED = ['yayasan', 'sekolah', 'npsn', 'nss', 'alamat', 'kodePos', 'telp', 'desa', 'kecamatan', 'kabupaten', 'provinsi', 'website', 'email', 'kepsek', 'nipKepsek',
   'jenjang', 'tahun', 'sem', 'tempatRapor', 'tglRapor', 'tglAjaran', 'kataAsing', 'foto', 'logo', 'lambang'];
 function normalizeState(sv) {
-  const d = defaults(), st = Object.assign(d, sv); st.profil = Object.assign({}, d.profil, sv.profil || {});
+  const d = defaults(), dp = d.profil, st = Object.assign(d, sv); st.profil = Object.assign({}, dp, sv.profil || {});   // kolom profil baru otomatis terisi nilai bawaan
   ['yayasan', 'sekolah', 'alamat', 'kecamatan', 'kabupaten', 'provinsi', 'email', 'npsn', 'nss', 'kodePos', 'telp', 'desa', 'website'].forEach(k => { if (!st.profil[k]) st.profil[k] = defaults().profil[k]; });
   return st;
 }
@@ -1251,7 +1251,7 @@ A.printCoverAll = () => printNodes(S.siswa.map(s => paketSampulHTML(s.id)).join(
 let _fxKey = '', _fxRe = null;
 function fx(s) {
   let t = esc(s ?? '').replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
-  const list = String(S.profil.kataAsing || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean), key = list.join('|');
+  const list = String(S.profil.kataAsing ?? KATA_ASING_DEFAULT).split(/[,\n]/).map(x => x.trim()).filter(Boolean), key = list.join('|');
   if (key !== _fxKey) { _fxKey = key; _fxRe = list.length ? new RegExp('(?<![A-Za-z0-9])(' + list.slice().sort((a, b) => b.length - a.length).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![A-Za-z0-9])', 'gi') : null; }
   return _fxRe ? t.split(/(<em>.*?<\/em>)/).map((p, i) => i % 2 ? p : p.replace(_fxRe, '<em>$1</em>')).join('') : t;
 }
@@ -1422,18 +1422,55 @@ A.exportRekap = () => {
       Sheet yang dibaca: DATA SISWA, ISI DISINI, Leger TP x.y, SUMATIF
    ===================================================================== */
 const colName = n => { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
-function importLeger(wb) {
+/* ---- Daftar siswa di file leger + pencocokan ke siswa aplikasi (tahan urutan acak & nama yang sedikit berbeda) ---- */
+function legerSiswa(wb) {
+  const out = [], sh = wb.Sheets['DATA SISWA']; if (!sh) return out;
+  const t = a => { const c = sh[a]; return c == null ? '' : String(c.v ?? '').trim(); };
+  let cN = '', cS = '';                       // cari kolom NISN / NIS dari baris judul (jika ada)
+  for (let r = 5; r <= 9; r++) for (let c = 0; c < 8; c++) { const h = normH(t(colName(c) + r)); if (!h) continue; if (/nisn/.test(h)) cN = cN || colName(c); else if (/^(nis|nomor induk)/.test(h)) cS = cS || colName(c); }
+  for (let r = 10; r <= 39; r++) { const nama = t('B' + r); if (nama) out.push({ idx: r - 10, nama, nisn: cN ? t(cN + r) : '', nis: cS ? t(cS + r) : '' }); }
+  return out;
+}
+const normNama = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const tokKey = s => normNama(s).split(' ').filter(Boolean).sort().join(' ');
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m || !n) return m + n; let p = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; }
+  return p[n];
+}
+const simNama = (a, b) => { a = normNama(a); b = normNama(b); const m = Math.max(a.length, b.length); return m ? 1 - lev(a, b) / m : 0; };
+function cocokkanSiswa(list) {
+  const res = {}, used = new Set(), free = () => S.siswa.filter(s => !used.has(s.id));
+  const set = (it, s, how, level) => { res[it.idx] = { sid: s.id, how, level }; used.add(s.id); };
+  const pasti = [
+    ['NISN sama', (it, s) => it.nisn && s.nisn && String(it.nisn).trim() === String(s.nisn).trim()],
+    ['NIS sama', (it, s) => it.nis && s.nis && String(it.nis).trim() === String(s.nis).trim()],
+    ['Nama sama', (it, s) => normNama(it.nama) && normNama(it.nama) === normNama(s.nama)],
+    ['Urutan kata berbeda', (it, s) => tokKey(it.nama) && tokKey(it.nama) === tokKey(s.nama)]];
+  pasti.forEach(([how, test]) => list.forEach(it => { if (res[it.idx]) return; const s = free().find(x => test(it, x)); if (s) set(it, s, how, 'pasti'); }));
+  list.forEach(it => {                              // sisanya: perkiraan (perlu dicek pengguna)
+    if (res[it.idx]) return; const A = new Set(tokKey(it.nama).split(' ').filter(Boolean)); let best = null, bs = 0, how = '';
+    free().forEach(s => {
+      const B = new Set(tokKey(s.nama).split(' ').filter(Boolean)); const small = A.size <= B.size ? A : B, big = A.size <= B.size ? B : A;
+      const sub = small.size >= 2 && [...small].every(w => big.has(w)); const sc = sub ? 0.95 : simNama(it.nama, s.nama);
+      if (sc > bs && (sub || sc >= 0.8)) { bs = sc; best = s; how = sub ? 'Nama sebagian sama' : 'Mirip (' + Math.round(sc * 100) + '%)'; }
+    });
+    if (best) set(it, best, how, 'perkiraan');
+  });
+  return res;
+}
+function importLeger(wb, assign) {
   const get = (sh, addr) => { const c = wb.Sheets[sh] && wb.Sheets[sh][addr]; return c == null ? '' : c.v; };
   const txt = (sh, addr) => String(get(sh, addr) ?? '').trim();
   const md = newMapelData(); const rep = []; const newSiswa = [];
-  // --- siswa: cocokkan nama; bila daftar siswa aplikasi masih kosong, buat dari file
-  const rowSid = {}; let skipped = 0;
-  if (wb.Sheets['DATA SISWA']) for (let r = 10; r <= 39; r++) {
-    const nm = txt('DATA SISWA', 'B' + r); if (!nm) continue;
-    let s = S.siswa.find(x => x.nama.trim().toLowerCase() === nm.toLowerCase());
-    if (!s && !S.siswa.length) { s = { id: uid(), nama: nm, nisn: '', nis: '', jk: '' }; newSiswa.push(s); }
-    if (s) rowSid[r - 10] = s.id; else skipped++;
-  }
+  // --- siswa: sesuai hasil pencocokan (assign[idx] = id siswa | '__new' | '__skip')
+  const rowSid = {}; let skipped = 0, cocok = 0;
+  legerSiswa(wb).forEach(it => {
+    const a = (assign || {})[it.idx];
+    if (a === '__new') { const s = { id: uid(), nama: it.nama, nisn: it.nisn || '', nis: it.nis || '', jk: '', pem: '' }; newSiswa.push(s); rowSid[it.idx] = s.id; }
+    else if (a && a !== '__skip') { rowSid[it.idx] = a; cocok++; }
+    else skipped++;
+  });
   // --- ISI DISINI: LM & TP
   if (wb.Sheets['ISI DISINI']) {
     md.lm = []; let curLm = null;
@@ -1474,10 +1511,41 @@ function importLeger(wb) {
     const sts = get('SUMATIF', 'AH' + r), sas = get('SUMATIF', 'AI' + r);
     md.sumatif[sid] = { lm, sts: sts === '' ? '' : String(sts), sas: sas === '' ? '' : String(sas) };
   });
+  if (cocok) rep.push(`${cocok} siswa dicocokkan`);
   if (newSiswa.length) rep.push(`${newSiswa.length} siswa baru`);
-  if (skipped) rep.push(`${skipped} nama tidak cocok (dilewati)`);
+  if (skipped) rep.push(`${skipped} nama dilewati`);
   return { md, newSiswa, rep };
 }
+function jalankanImpor(wb, assign) {
+  const { md, newSiswa, rep } = importLeger(wb, assign);
+  const nm = mapelOf(UI.importMid).nama;
+  if (!confirm(`Ditemukan: ${rep.join(', ') || 'tidak ada data'}.\nGanti data "${nm}" semester ${SEM[S.profil.sem]} dengan isi file ini?`)) return;
+  newSiswa.forEach(s => S.siswa.push(s)); D().m[UI.importMid] = md; UI.tp = ''; save(); render(); toast(`Impor ke ${nm} berhasil: ${rep.join(', ')}`);
+}
+function bukaCocok() {
+  const list = UI.legerList, m = UI.legerMatch;
+  const badge = r => !r ? '<span class="stbadge belum">Tidak ditemukan</span>' : r.level === 'pasti' ? `<span class="stbadge sudah">Cocok — ${esc(r.how)}</span>` : `<span class="stbadge sebagian">Perkiraan — ${esc(r.how)}</span>`;
+  openModal('Cocokkan nama siswa dari file leger', `
+    <div class="hint info">Urutan siswa di file leger tidak harus sama dengan di aplikasi. Aplikasi mencocokkan lewat NISN/NIS dan nama (urutan kata atau ejaan yang sedikit berbeda tetap dikenali). Periksa baris berwarna <b>kuning</b>/<b>merah</b>, lalu pilih siswa yang benar. Baris yang dilewati tidak diimpor.</div>
+    <div class="tw" style="max-height:52vh"><table class="grid"><thead><tr><th>No</th><th>Nama di file leger</th><th>Cocok dengan siswa di aplikasi</th><th>Status</th></tr></thead><tbody>
+    ${list.map((it, i) => { const r = m[it.idx]; return `<tr><td class="c">${i + 1}</td><td class="nm" style="white-space:normal">${esc(it.nama)}</td>
+      <td><select id="lc_${it.idx}" data-c="lcSel">
+        <option value="__skip" ${!r ? 'selected' : ''}>— Lewati (jangan impor) —</option><option value="__new">+ Tambah sebagai siswa baru</option>
+        ${S.siswa.map(s => `<option value="${s.id}" ${r && r.sid === s.id ? 'selected' : ''}>${esc(s.nama)}</option>`).join('')}</select></td>
+      <td class="c" id="lcb_${it.idx}">${badge(r)}</td></tr>`; }).join('')}</tbody></table></div>`,
+    `<button class="btn ghost" data-act="lcBaru">Tidak cocok → siswa baru</button><button class="btn ghost" data-act="closeModal">Batal</button><button class="btn ok" data-act="lcOk"><i class="fa-solid fa-file-import"></i>Lanjut impor</button>`);
+  $('#modal .box').style.maxWidth = '860px';
+}
+C.lcSel = el => { const c = $('#lcb_' + el.id.slice(3)); if (c) c.innerHTML = '<span class="stbadge sudah">Dipilih manual</span>'; };
+A.lcBaru = () => UI.legerList.forEach(it => { const s = $('#lc_' + it.idx); if (s && s.value === '__skip') s.value = '__new'; });
+A.lcOk = () => {
+  const assign = {}, seen = {};
+  for (const it of UI.legerList) {
+    const v = $('#lc_' + it.idx).value; assign[it.idx] = v;
+    if (v !== '__skip' && v !== '__new') { if (seen[v]) return toast(`Siswa "${namaOf(v)}" dipilih dua kali (${seen[v]} dan ${it.nama}). Perbaiki dulu.`); seen[v] = it.nama; }
+  }
+  closeModal(); jalankanImpor(UI.legerWb, assign);
+};
 A.importLeger = b => { UI.importMid = S.mapel[+b.dataset.i].id; const f = $('#filePick'); f.accept = '.xlsx,.xls'; f.multiple = false; f.onchange = () => readFile(f, 'leger'); f.value = ''; f.click(); };
 A.importJson = () => { const f = $('#filePick'); f.accept = '.json'; f.multiple = false; f.onchange = () => readFile(f, 'json'); f.value = ''; f.click(); };
 function readFile(f, kind) {
@@ -1500,10 +1568,11 @@ function readFile(f, kind) {
       } else {
         if (!window.XLSX) return toast('Pustaka Excel belum termuat (cek koneksi internet).');
         const wb = XLSX.read(rd.result, { type: 'array' });
-        const { md, newSiswa, rep } = importLeger(wb);
-        const nm = mapelOf(UI.importMid).nama;
-        if (!confirm(`Ditemukan: ${rep.join(', ') || 'tidak ada data'}.\nGanti data "${nm}" semester ${SEM[S.profil.sem]} dengan isi file ini?`)) return;
-        newSiswa.forEach(s => S.siswa.push(s)); D().m[UI.importMid] = md; UI.tp = ''; save(); render(); toast(`Impor ke ${nm} berhasil: ${rep.join(', ')}`);
+        const list = legerSiswa(wb); const m = cocokkanSiswa(list); const assign = {};
+        if (!S.siswa.length) list.forEach(it => { assign[it.idx] = '__new'; });                                   // daftar siswa aplikasi kosong: buat dari file
+        else if (list.every(it => m[it.idx] && m[it.idx].level === 'pasti')) list.forEach(it => { assign[it.idx] = m[it.idx].sid; });   // semua cocok pasti
+        else { UI.legerWb = wb; UI.legerList = list; UI.legerMatch = m; return bukaCocok(); }                      // ada yang perlu dicek
+        jalankanImpor(wb, assign);
       }
     } catch (err) { console.error(err); toast('Gagal membaca file: ' + err.message); }
   };
@@ -1534,7 +1603,7 @@ VIEW.pengaturan = () => `
   ${panel('Tulisan Bahasa Asing di Rapor (dimiringkan)', 'fa-italic', `
     <div class="hint info">Kata atau frasa bahasa asing pada daftar ini otomatis <i>dimiringkan</i> di tampilan dan cetakan rapor (capaian kompetensi, kokurikuler, ekstrakurikuler, catatan wali kelas, dan rapor per TP). Pisahkan dengan koma.<br>
       Untuk teks yang Anda ketik sendiri, kata asing apa pun juga bisa dimiringkan dengan mengapitnya tanda bintang, contoh: <code>*role play*</code> menjadi <i>role play</i>.</div>
-    <textarea data-bind="profil.kataAsing" style="min-height:90px">${esc(S.profil.kataAsing)}</textarea>`)}
+    <textarea data-bind="profil.kataAsing" style="min-height:90px">${esc(S.profil.kataAsing ?? KATA_ASING_DEFAULT)}</textarea>`)}
   ${panel('Impor & Backup Data', 'fa-database', `
     <div class="hint info">Data tersimpan otomatis di browser ini. Buat backup berkala, terutama sebelum membersihkan data browser atau berpindah komputer.
       Impor file leger Excel dilakukan <b>per mata pelajaran</b> di menu <a href="#/mapel">Mata Pelajaran</a> (tombol “Impor leger”).</div>
