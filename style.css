@@ -356,3 +356,5 @@ body.print-all .sheet.cover{background:#fff}
 .grid textarea::placeholder{color:#8a97a0;font-style:italic}
 
 .sheet em{font-style:italic}
+/* deskripsi rata kiri-kanan */
+.sheet .bd td.jst{text-align:justify;text-justify:inter-word}

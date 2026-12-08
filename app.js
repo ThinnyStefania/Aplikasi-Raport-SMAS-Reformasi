@@ -231,7 +231,7 @@ const MENU = [
   { id: 'rekap', t: 'Rekap Nilai', i: 'fa-layer-group' },
   { id: 'sampul', t: 'Sampul & Identitas', i: 'fa-file-lines' },
   { g: 'koku', t: 'Input Kokurikuler', i: 'fa-puzzle-piece', sub: [['koku-tema', 'Kegiatan & Aspek'], ['koku-nilai', 'Input Skor'], ['koku-pred', 'Arti Skor & Predikat']] },
-  { g: 'rpt', t: 'RAPORT', i: 'fa-award', sub: [['rapor1', 'Rapor I (Ganjil)'], ['rapor2', 'Rapor II (Genap)'], ['rapor-tp', 'Rapor Kemampuan per TP'], ['leger', 'Leger']] },
+  { g: 'rpt', t: 'RAPORT', i: 'fa-award', sub: [['rapor1', 'Rapor I (Ganjil)'], ['rapor2', 'Rapor II (Genap)'], ['rapor-tp', 'Rapor Kemampuan per TP'], ['leger', 'Leger'], ['rekap-kudic', 'Rekap KUDIC Semua Mapel'], ['rekap-hadir', 'Rekap Hadir Semua Mapel']] },
   { id: 'pengaturan', t: 'Pengaturan', i: 'fa-gear' }
 ];
 const openGroups = new Set(['tp', 'nilai', 'koku', 'rpt']);
@@ -529,13 +529,13 @@ C.foto = el => {
 /* ---------------- DATA SISWA ---------------- */
 VIEW.siswa = () => panel('Data Siswa', 'fa-users', `${siswaSummary()}
     <div class="tw"><table class="grid">
-      <thead><tr><th>No</th><th>Nama Peserta Didik</th><th>NISN</th><th>NIS</th><th>L/P</th><th>Mapel Pilihan</th><th>Identitas</th><th></th></tr></thead>
+      <thead><tr><th>No</th><th>Nama Peserta Didik</th><th>NISN</th><th>NIS</th><th>Jenis Kelamin</th><th>Mapel Pilihan</th><th>Identitas</th><th></th></tr></thead>
       <tbody>${S.siswa.map((s, i) => `<tr>
         <td class="c">${i + 1}</td>
         <td><input type="text" value="${esc(s.nama)}" data-h="siswa" data-i="${i}" data-f="nama"></td>
         <td><input type="text" value="${esc(s.nisn || '')}" data-h="siswa" data-i="${i}" data-f="nisn"></td>
         <td><input type="text" value="${esc(s.nis || '')}" data-h="siswa" data-i="${i}" data-f="nis"></td>
-        <td><select data-c="siswaJk" data-i="${i}">${opts([['', '-'], 'L', 'P'], s.jk || '')}</select></td>
+        <td><select data-c="siswaJk" data-i="${i}">${opts([['', '-'], ['L', 'Laki-laki'], ['P', 'Perempuan']], s.jk || '')}</select></td>
         <td><select data-c="siswaPem" data-i="${i}">${opts([['', '— belum —'], 'IPA', 'IPS'], s.pem || '')}</select></td>
         <td class="c"><button class="btn sm ghost" data-act="editIdent" data-i="${i}" title="Isi identitas & pas foto"><i class="fa-solid fa-id-card"></i>${s.ayah || s.tempatLahir || s.alamat ? '' : ' <span style="color:#b45309">kosong</span>'}</button></td>
         <td class="c"><button class="btn sm danger icon" data-act="delSiswa" data-i="${i}" title="Hapus"><i class="fa-solid fa-trash"></i></button></td>
@@ -1129,7 +1129,7 @@ function identSiswaHTML(sid) {
   return `<div class="sheet ident ident-sis"><h2>IDENTITAS PESERTA DIDIK</h2>
     <table class="idtab"><tbody>
       ${r(1, 'Nama Peserta Didik', s.nama)}${r(2, 'Nomor Induk Siswa (NIS)', s.nis)}${r(3, 'N I S Nasional (NISN)', s.nisn)}
-      ${r(4, 'Jenis Kelamin', s.jk)}${r(5, 'Tempat, Tanggal Lahir', ttl)}${r(6, 'Agama', s.agama)}${r(7, 'Status dalam Keluarga', s.statusKel)}
+      ${r(4, 'Jenis Kelamin', ({ L: 'Laki-laki', P: 'Perempuan' })[s.jk] || s.jk)}${r(5, 'Tempat, Tanggal Lahir', ttl)}${r(6, 'Agama', s.agama)}${r(7, 'Status dalam Keluarga', s.statusKel)}
       ${r(8, 'Anak ke', s.anakKe)}${r(9, 'Alamat Peserta Didik', s.alamat)}${r(10, 'Telepon', s.telp)}
       ${r(11, 'Identitas Sekolah Asal', null)}${r('', 'a. Nama Sekolah', s.sekolahAsal, 1)}${r('', 'b. Alamat', s.sekolahAsalAlamat, 1)}
       ${r('', 'c. Tahun Ijazah', s.thnIjazah, 1)}${r('', 'd. Nomor Ijazah', s.noIjazah, 1)}
@@ -1282,9 +1282,9 @@ function raporHTML(sid) {
   const isPil = m => m.kat === 'pilihan' || (m.kat !== 'mulok' && m.pem && m.pem !== 'semua');   // mapel pilihan: kategori "Mapel pilihan" (diikuti semua siswa) atau khusus kelompok IPA/IPS
   const umum = MS.filter(m => m.kat !== 'mulok' && !isPil(m)), pilih = MS.filter(isPil), mulok = MS.filter(m => m.kat === 'mulok');
   const kokuRows = d.koku.map((k, i) => { const c = calcKoku(k, sid);
-    return `<tr><td class="ct">${i + 1}</td><td>${fx(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td>${fx(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
+    return `<tr><td class="ct">${i + 1}</td><td>${fx(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td class="jst">${fx(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
   const eksRows = S.ekskul.filter(e => (d.eks[sid] || {})[e.id]).map((e, i) =>
-    `<tr><td class="ct">${i + 1}</td><td>${fx(e.nama)}</td><td>${fx(eksFinal(sid, e))}</td></tr>`).join('');
+    `<tr><td class="ct">${i + 1}</td><td>${fx(e.nama)}</td><td class="jst">${fx(eksFinal(sid, e))}</td></tr>`).join('');
   return `<div class="sheet">
     ${kopHTML()}
     <h1>LAPORAN HASIL BELAJAR (RAPOR)</h1>
@@ -1298,13 +1298,13 @@ function raporHTML(sid) {
     <div class="sec">B. Kokurikuler</div>
     <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:150px">Tema / Kegiatan</th><th style="width:80px">Predikat</th><th>Deskripsi</th></tr></thead><tbody>${kokuRows || '<tr><td colspan="4" class="ct">-</td></tr>'}</tbody></table>
     <div class="sec">C. Ekstrakurikuler</div>
-    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Keterangan</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
+    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Predikat</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
     <div class="keep"><div class="sec">D. Ketidakhadiran</div>
     <table class="bd" style="width:50%"><tbody>
       <tr><td>Sakit</td><td class="ct" style="width:80px">${a.S} hari</td></tr><tr><td>Izin</td><td class="ct">${a.I} hari</td></tr>
       <tr><td>Tanpa keterangan</td><td class="ct">${a.A} hari</td></tr></tbody></table>
     <div class="sec">E. Catatan Wali Kelas</div>
-    <table class="bd"><tbody><tr><td style="height:46px">${fx(d.catatan[sid] || '')}</td></tr></tbody></table>
+    <table class="bd"><tbody><tr><td class="jst" style="height:46px">${fx(d.catatan[sid] || '')}</td></tr></tbody></table>
     <div class="sign">
       <div>Mengetahui,<br>Orang Tua/Wali<div class="sp"></div>(............................)</div>
       <div>Mengetahui,<br>Kepala Sekolah<div class="sp"></div><u>${esc(p.kepsek)}</u><br>${p.nipKepsek ? 'NIP. ' + esc(p.nipKepsek) : ''}</div>
@@ -1416,6 +1416,79 @@ A.exportRekap = () => {
     return [i + 1, s.nama, ...tps.map(t => c.form[t.id]?.avg ?? ''), r0(c.avgF), ...md.lm.map(l => c.lmVals[l.id] ?? ''), r0(c.avgLM), c.sts ?? '', c.sas ?? '', r0(c.akhir), c.predikat, c.hi?.kode || '', c.lo?.kode || '', c.descHi, c.descLo]; });
   downloadXlsx([head, ...rows], `rekap-${mapelOf(UI.mid).nama}.xlsx`.replace(/\s+/g, '_'), 'Rekap');
 };
+
+/* =====================================================================
+   REKAP SEMUA MAPEL: nilai KUDIC & kehadiran (menu RAPORT)
+   ===================================================================== */
+const KUDIC_S = ['K', 'U', 'D', 'I'];
+function kudicMapel(mid, sid) {                       // rata-rata K,U,D,I dari semua TP pada satu mapel
+  const md = MD(mid), acc = [[], [], [], []];
+  md.tp.forEach(tp => { const c = tpCalc(md, tp, sid); if (c) c.vals.forEach((v, i) => v != null && acc[i].push(v)); });
+  return acc.map(a => a.length ? mean(a) : null);
+}
+function rekapKudicData() {
+  const mp = S.mapel;
+  const rows = S.siswa.map((s, i) => {
+    const cells = [];
+    mp.forEach(m => { const v = berlaku(m, s.id) ? kudicMapel(m.id, s.id) : null; (v || [null, null, null, null]).forEach(x => cells.push(v ? r0(x) : '-')); });
+    return { no: i + 1, nama: s.nama, cells };
+  });
+  return { mp, rows, title: `REKAP NILAI KNOWING, UNDERSTANDING, DOING, INOVASI SEMUA MATA PELAJARAN — ${SEM[S.profil.sem]}` };
+}
+function hadirMapel(mid, sid) {
+  const md = MD(mid), c = hadirCalc(md, sid), tm = num(md.hadir.tm) || md.hadir.pertemuan.length;
+  return { c, tm };
+}
+function rekapHadirData() {
+  const mp = S.mapel;
+  const rows = S.siswa.map((s, i) => {
+    const cells = []; const tot = { S: 0, I: 0, A: 0, H: 0, tm: 0 };
+    mp.forEach(m => {
+      const ada = berlaku(m, s.id) && MD(m.id).hadir.pertemuan.length;
+      if (!ada) { cells.push('-', '-', '-', '-', '-'); return; }
+      const { c, tm } = hadirMapel(m.id, s.id);
+      cells.push(c.S, c.I, c.A, c.H, c.pct == null ? '' : Math.round(c.pct) + '%');
+      tot.S += c.S; tot.I += c.I; tot.A += c.A; tot.H += c.H; tot.tm += tm;
+    });
+    cells.push(tot.S, tot.I, tot.A, tot.H, tot.tm ? Math.round(tot.H / tot.tm * 100) + '%' : '');
+    return { no: i + 1, nama: s.nama, cells };
+  });
+  return { mp, rows, title: `REKAP KEHADIRAN SEMUA MATA PELAJARAN — ${SEM[S.profil.sem]}` };
+}
+function rekapTabel(d, sub, extraGrp) {
+  const n = sub.length;
+  const grp = [...d.mp.map(m => m.nama), ...(extraGrp ? [extraGrp] : [])];
+  return `<div class="paper"><div class="legerhead"><h2>${esc(d.title)}</h2>
+    <div>${esc(S.profil.sekolah)} — Kelas ${esc(S.profil.kelas)} — Tahun Pelajaran ${esc(S.profil.tahun)}</div></div>
+    <div class="tw"><table class="grid"><thead>
+      <tr><th rowspan="2">No</th><th rowspan="2" class="stick">Nama Peserta Didik</th>${grp.map(g => `<th colspan="${n}">${esc(g)}</th>`).join('')}</tr>
+      <tr class="sub">${grp.map(() => sub.map(x => `<th>${x}</th>`).join('')).join('')}</tr></thead>
+    <tbody>${d.rows.map(r => `<tr><td class="c">${r.no}</td><td class="nm stick">${esc(r.nama)}</td>${r.cells.map(v => `<td class="c">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+}
+function rekapBar(act) {
+  return `<div class="panel noprint"><div class="panel-b row"><span class="pill">${SEM[S.profil.sem]}</span>
+    <span class="muted small">Semester mengikuti pilihan di bar atas.</span><div class="spacer"></div>
+    <button class="btn ghost" data-act="${act}X"><i class="fa-solid fa-file-excel"></i>Ekspor Excel</button>
+    <button class="btn" data-act="printLeger"><i class="fa-solid fa-print"></i>Cetak</button></div></div>`;
+}
+VIEW['rekap-kudic'] = () => {
+  if (!S.mapel.length) return noMapel('Rekap KUDIC'); if (!S.siswa.length) return noSiswa('Rekap KUDIC');
+  return rekapBar('rekapKudic') + `<div class="hint info noprint"><b>K</b> = Knowing, <b>U</b> = Understanding, <b>D</b> = Doing, <b>I</b> = Inovasi. Angka adalah rata-rata nilai dari semua TP pada mapel tersebut. Tanda “-” berarti siswa tidak mengikuti mapel itu.</div>`
+    + rekapTabel(rekapKudicData(), KUDIC_S);
+};
+VIEW['rekap-hadir'] = () => {
+  if (!S.mapel.length) return noMapel('Rekap Hadir'); if (!S.siswa.length) return noSiswa('Rekap Hadir');
+  return rekapBar('rekapHadir') + `<div class="hint info noprint"><b>S</b> sakit, <b>I</b> izin, <b>A</b> alpa, <b>H</b> hadir, <b>%</b> = H ÷ jumlah tatap muka. Kolom <b>Total</b> menjumlahkan semua mapel. Mapel yang daftar hadirnya belum diisi ditandai “-”.</div>`
+    + rekapTabel(rekapHadirData(), ['S', 'I', 'A', 'H', '%'], 'TOTAL');
+};
+function aoaRekap(d, sub, extraGrp) {
+  const grp = [...d.mp.map(m => m.nama), ...(extraGrp ? [extraGrp] : [])];
+  const h1 = ['No', 'Nama Peserta Didik'], h2 = ['', ''];
+  grp.forEach(g => sub.forEach((x, i) => { h1.push(i ? '' : g); h2.push(x); }));
+  return [[d.title], [], h1, h2, ...d.rows.map(r => [r.no, r.nama, ...r.cells])];
+}
+A.rekapKudicX = () => downloadXlsx(aoaRekap(rekapKudicData(), KUDIC_S), `rekap-kudic-kelas-${S.profil.kelas}.xlsx`.replace(/\s+/g, '_'), 'Rekap KUDIC');
+A.rekapHadirX = () => downloadXlsx(aoaRekap(rekapHadirData(), ['S', 'I', 'A', 'H', '%'], 'TOTAL'), `rekap-hadir-kelas-${S.profil.kelas}.xlsx`.replace(/\s+/g, '_'), 'Rekap Hadir');
 
 /* =====================================================================
    4. IMPOR EXCEL — membaca file leger (satu file = satu mata pelajaran)
