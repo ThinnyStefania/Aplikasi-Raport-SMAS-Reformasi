@@ -1284,7 +1284,7 @@ function raporHTML(sid) {
   const kokuRows = d.koku.map((k, i) => { const c = calcKoku(k, sid);
     return `<tr><td class="ct">${i + 1}</td><td>${fx(k.tema)}</td><td class="ct">${esc(c.pred || '')}</td><td class="jst">${fx(kokuFinal(k, sid, c))}</td></tr>`; }).join('');
   const eksRows = S.ekskul.filter(e => (d.eks[sid] || {})[e.id]).map((e, i) =>
-    `<tr><td class="ct">${i + 1}</td><td>${fx(e.nama)}</td><td class="jst">${fx(eksFinal(sid, e))}</td></tr>`).join('');
+    `<tr><td class="ct">${i + 1}</td><td>${fx(e.nama)}</td><td class="ct">${esc((d.eks[sid] || {})[e.id] || '')}</td><td class="jst">${fx(eksFinal(sid, e))}</td></tr>`).join('');
   return `<div class="sheet">
     ${kopHTML()}
     <h1>LAPORAN HASIL BELAJAR (RAPOR)</h1>
@@ -1298,7 +1298,7 @@ function raporHTML(sid) {
     <div class="sec">B. Kokurikuler</div>
     <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:150px">Tema / Kegiatan</th><th style="width:80px">Predikat</th><th>Deskripsi</th></tr></thead><tbody>${kokuRows || '<tr><td colspan="4" class="ct">-</td></tr>'}</tbody></table>
     <div class="sec">C. Ekstrakurikuler</div>
-    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:200px">Kegiatan Ekstrakurikuler</th><th>Predikat</th></tr></thead><tbody>${eksRows || '<tr><td colspan="3" class="ct">-</td></tr>'}</tbody></table>
+    <table class="bd"><thead><tr><th style="width:30px">No</th><th style="width:170px">Kegiatan Ekstrakurikuler</th><th style="width:80px">Predikat</th><th>Deskripsi</th></tr></thead><tbody>${eksRows || '<tr><td colspan="4" class="ct">-</td></tr>'}</tbody></table>
     <div class="keep"><div class="sec">D. Ketidakhadiran</div>
     <table class="bd" style="width:50%"><tbody>
       <tr><td>Sakit</td><td class="ct" style="width:80px">${a.S} hari</td></tr><tr><td>Izin</td><td class="ct">${a.I} hari</td></tr>
